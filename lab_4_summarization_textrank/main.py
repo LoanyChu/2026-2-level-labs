@@ -64,8 +64,9 @@ class Sentence:
               otherwise False.
         """
         if not isinstance(other, Sentence):
-            return False
+            raise IncorrectArgumentError("Incorrect input value")
         return self._text == other._text and self._position == other._position
+
 
     def __hash__(self) -> int:
         """
@@ -140,9 +141,11 @@ class Sentence:
         Args:
             preprocessed_sentence (PreprocessedSentence): Preprocessed sequence of tokens.
         """
-        if (not isinstance(preprocessed_sentence, Sequence) or isinstance(preprocessed_sentence, str)
-                or not all(isinstance(token, str) for token in preprocessed_sentence)):
+        if (not isinstance(preprocessed_sentence, Sequence)
+            or isinstance(preprocessed_sentence, str)
+            or not all(isinstance(token, str) for token in preprocessed_sentence)):
             raise IncorrectArgumentError("Incorrect input value")
+
         self._preprocessed = tuple(preprocessed_sentence)
 
 
@@ -163,11 +166,15 @@ class SentencePreprocessor:
             stop_words (Sequence[str]): Insignificant words to remove from tokens.
             punctuation (Sequence[str]): Punctuation symbols to remove during text cleaning.
         """
-        if (not isinstance(stop_words, Sequence) or isinstance(stop_words, str)
-                or not all(isinstance(word, str) for word in stop_words)
-                or not isinstance(punctuation, Sequence) or isinstance(punctuation, str)
-                or not all(isinstance(symbol, str) for symbol in punctuation)):
+        if not isinstance(stop_words, Sequence) or isinstance(stop_words, str):
             raise IncorrectArgumentError("Incorrect input value")
+        if not all(isinstance(word, str) for word in stop_words):
+            raise IncorrectArgumentError("Incorrect input value")
+        if not isinstance(punctuation, Sequence) or isinstance(punctuation, str):
+            raise IncorrectArgumentError("Incorrect input value")
+        if not all(isinstance(symbol, str) for symbol in punctuation):
+            raise IncorrectArgumentError("Incorrect input value")
+
         self._stop_words: tuple[str, ...] = tuple(stop_words)
         self._punctuation: tuple[str, ...] = tuple(punctuation)
 
@@ -178,7 +185,11 @@ class SentencePreprocessor:
         Returns:
             str: String representation of the preprocessor.
         """
-        return f"SentencePreprocessor(stop_words={len(self._stop_words)}, punctuation={len(self._punctuation)})"
+        return (
+            f"SentencePreprocessor(stop_words={len(self._stop_words)}, "
+            f"punctuation={len(self._punctuation)})"
+        )
+
 
     def _clean_and_tokenize(self, text: str) -> tuple[str, ...]:
         """
@@ -246,6 +257,15 @@ class SentencePreprocessor:
         start = 0
         for idx, char in enumerate(normalized):
             if char in ".!?":
+                prev_char = normalized[idx - 1] if idx > 0 else ""
+                is_initial = (
+                    char == "."
+                    and prev_char.isalpha()
+                    and prev_char.isupper()
+                    and (idx < 2 or not normalized[idx - 2].isalpha())
+                )
+                if is_initial:
+                    continue
                 next_idx = idx + 1
                 while next_idx < len(normalized) and normalized[next_idx] in " \t\n":
                     next_idx += 1
@@ -260,6 +280,7 @@ class SentencePreprocessor:
         if tail:
             sentences.append(Sentence(tail, len(sentences)))
         return tuple(sentences)
+
 
     def get_sentences(self, text: str) -> tuple[Sentence, ...]:
         """
@@ -453,10 +474,11 @@ class TextGraph:
             raise IncorrectArgumentError("Incorrect input value")
         for sentence in sentences:
             self._add_vertex(sentence)
-        for idx in range(len(self._vertices)):
-            for jdx in range(idx + 1, len(self._vertices)):
-                if self._vertices[idx] != self._vertices[jdx]:
-                    self._add_edge(self._vertices[idx], self._vertices[jdx])
+        for idx, vertex1 in enumerate(self._vertices):
+            for vertex2 in self._vertices[idx + 1:]:
+                if vertex1 != vertex2:
+                    self._add_edge(vertex1, vertex2)
+
 
     def calculate_inout_score(self, vertex: Sentence) -> int:
         """
@@ -613,7 +635,8 @@ class TextRankSummarizer(NaiveSummarizer):
         Returns:
             int: Number of vertices in the graph.
         """
-        return len(self._graph)
+        return len(self._scores)
+
 
     def __str__(self) -> str:
         """
@@ -623,12 +646,10 @@ class TextRankSummarizer(NaiveSummarizer):
             str: String representation of the TextRank summarizer.
         """
         return (
-            "TextRankSummarizer(\n"
-            f"   graph={self._graph},\n"
-            f"   damping_factor={self._damping_factor},\n"
-            f"   convergence_threshold={self._convergence_threshold},\n"
-            f"   max_iter={self._max_iter}\n"
-            ")"
+            f"TextRankSummarizer(graph={self._graph}, "
+            f"damping_factor={self._damping_factor}, "
+            f"convergence_threshold={self._convergence_threshold}, "
+            f"max_iter={self._max_iter})"
         )
 
     def _get_top_n_sentences(self, n: int) -> tuple[Sentence, ...]:
